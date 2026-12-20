@@ -76,18 +76,26 @@ const YR="2026/2027",Y1="2025/2026",Y2="2024/2025";
 const MENU={sow:["Scheme of Work","📘","var(--sow)"],lp:["Weekly Lesson Plan","📗","var(--lp)"],pt:["Practical Test","🛠️","var(--pt)"],sl:["Scorelist","🏆","var(--sl)"],doc:["Dokumentasi","📸","var(--doc)"],ra:["Result Analysis","📊","var(--ra)"]};
 const ACC={admin:{pw:"admin123",role:"admin"},guru:{pw:"guru123",role:"guru"}};
 const WCOL=["#2563eb","#16a34a","#ea580c","#7c3aed","#db2777","#0d9488","#ca8a04"];
-const seed=()=>({
- settings:{kkm:75,w:{tugas:20,kuis:20,praktik:30,ujian:30},privat:false},
- sow:[{mapel:"Matematika",kelas:"7A",sem:1,mulai:1,akhir:3,topik:"Bilangan Bulat",outcome:"Mengoperasikan bilangan bulat",jam:12,metode:"Diskusi",asesmen:"Kuis"},
-  {mapel:"Matematika",kelas:"7A",sem:1,mulai:4,akhir:7,topik:"Pecahan",outcome:"Menyelesaikan operasi pecahan",jam:16,metode:"Proyek mini",asesmen:"Tugas"},
-  {mapel:"Matematika",kelas:"7A",sem:1,mulai:8,akhir:11,topik:"Aljabar Dasar",outcome:"Menyederhanakan bentuk aljabar",jam:16,metode:"Praktik",asesmen:"Ujian"}],
- lp:[],pt:[{judul:"Praktik Pengukuran Bangun Datar",mapel:"Matematika",kelas:"7A",durasi:60,alat:"Penggaris, kertas",tugas:"Ukur 3 bangun datar dan hitung luasnya",maks:100,rubrik:[["Ketepatan pengukuran",40],["Perhitungan",40],["Kerapian laporan",20]]}],
- sl:[["Andi Pratama","7A",80,75,85,78],["Bunga Lestari","7A",90,88,92,91],["Cahya Putra","7A",60,55,65,58],["Dewi Sari","7A",72,70,78,74],["Eko Wijaya","7B",85,80,70,82],["Fitri Ayu","7B",50,60,55,52],["Gilang Ramadhan","7B",78,82,80,79],["Hana Safira","7B",95,90,94,96]],
- doc:[],
- hist:{[Y1]:[82,76,64,71,88,59,73,91,68,77,85,62,79,70,66,93],[Y2]:[70,65,58,72,80,54,69,84,61,66,77,57,73,64,60,86]}
-});
-let S;try{S=JSON.parse(localStorage.getItem("dp")||"null")}catch(e){}S=S||seed();
-const save=()=>{try{localStorage.setItem("dp",JSON.stringify(S))}catch(e){alert("Penyimpanan penuh. Hapus beberapa foto dokumentasi.")}};
+const DEF={kkm:75,w:{tugas:20,kuis:20,praktik:30,ujian:30},privat:false};
+const API="https://script.google.com/macros/s/AKfycbwtBzgz5kcxh1SMppRep6JA8gyQ2G52Jbu3IAmoJIEO2ih9DynxhX4OqJYs5bNeVH2m_w/exec";
+let S={settings:DEF,sow:[],lp:[],pt:[],sl:[],doc:[],hist:{}},loadErr="",tok=sessionStorage.getItem("t")||"";
+try{const l=JSON.parse(localStorage.getItem("dps")||"null");if(l){S.settings=l.settings||DEF;S.refl=l.refl}}catch(e){}
+const save=()=>{try{localStorage.setItem("dps",JSON.stringify({settings:S.settings,refl:S.refl}))}catch(e){}};
+async function api(b){try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...b,token:tok})});return await r.json()}catch(e){return{ok:false,error:"Tidak bisa terhubung ke server. Periksa koneksi internet Anda."}}}
+async function get(n){const r=await fetch(API+"?sheet="+n+"&token="+encodeURIComponent(tok));const j=await r.json();if(!j.ok)throw new Error(j.error);return j.data}
+async function busy(p){const r=await p;if(!r.ok){alert(r.error);return}await load();render()}
+async function load(){
+ loadErr="";
+ try{
+  const [a,b,c,d,e,h]=await Promise.all(["SOW","LessonPlan","PracticalTest","Scorelist","Dokumentasi","Historis"].map(get));
+  S.sow=a.map(r=>({id:r.id,mapel:r.mapel,kelas:String(r.kelas),sem:+r.semester,mulai:+r.mulai,akhir:+r.akhir,topik:r.topik,outcome:r.capaian,jam:+r.jam,metode:r.metode,asesmen:r.asesmen}));
+  S.lp=b.map(r=>({id:r.id,kelas:String(r.kelas),w:String(r.minggu),topik:r.topik,text:r.isi,status:r.status||"Draft"}));
+  S.pt=c.map(r=>{let rb=[];try{rb=JSON.parse(r.rubrik_json||"[]")}catch(x){}return{id:r.id,judul:r.judul,mapel:r.mapel,kelas:String(r.kelas),durasi:r.durasi,alat:r.alat,tugas:r.tugas,rubrik:rb,maks:rb.reduce((s,x)=>s+x[1],0)}});
+  S.sl=d.filter(r=>String(r.tahun)==YR).map(r=>[r.nama,String(r.kelas),+r.tugas,+r.kuis,+r.praktik,+r.ujian]);
+  S.doc=e.map(r=>({judul:r.judul,tgl:r.tanggal,kelas:String(r.kelas),jenis:r.jenis,img:"https://drive.google.com/thumbnail?id="+r.file_id+"&sz=w900"}));
+  S.hist={};h.forEach(r=>{(S.hist[r.tahun]=S.hist[r.tahun]||[]).push(+r.nilai_akhir)});
+ }catch(err){loadErr=err.message}
+}
 let user=null;try{user=JSON.parse(sessionStorage.getItem("u")||"null")}catch(e){}
 const canEdit=()=>!!user;
 
@@ -115,15 +123,17 @@ function go(p){page=p;render();scrollTo(0,0)}
 function render(){
  $("#nav").innerHTML=[["home",["Beranda","🏠"]],...Object.entries(MENU)].map(([k,v])=>`<a href="#" class="${page==k?"on":""}" aria-label="${v[0]}" onclick="go('${k}');return false">${v[1]}<small>${v[0]}</small></a>`).join("");
  $("#auth").textContent=user?`Keluar (${user.name})`:"Masuk";
- $("#auth").onclick=user?()=>{user=null;sessionStorage.removeItem("u");render()}:login;
+ $("#auth").onclick=user?()=>{user=null;tok="";sessionStorage.clear();load().then(render)}:login;
  $("#app").style.setProperty("--k","var(--pe)");
  $("#app").innerHTML=({home,sow,lp,pt,sl,doc,ra})[page]();
  (window["after_"+page]||(()=>{}))();
 }
-function login(){
- const n=prompt("Nama pengguna (contoh: guru atau admin)");if(!n)return;
- const p=prompt("Kata sandi");const a=ACC[n];
- if(a&&a.pw===p){user={name:n,role:a.role};sessionStorage.setItem("u",JSON.stringify(user));render()}else alert("Nama pengguna atau kata sandi salah.");
+async function login(){
+ const n=prompt("Nama pengguna");if(!n)return;const p=prompt("Kata sandi");if(!p)return;
+ const r=await api({action:"login",username:n,password:p});
+ if(!r.ok)return alert(r.error);
+ tok=r.token;user={name:r.user.nama||r.user.username,role:r.user.role};
+ sessionStorage.setItem("u",JSON.stringify(user));sessionStorage.setItem("t",tok);await load();render();
 }
 function theme(){const r=document.documentElement;r.dataset.t=r.dataset.t=="dark"?"":"dark"}
 
@@ -142,7 +152,7 @@ function home(){
  <h3>Ringkasan kelas</h3><div class="grid">${kelasList().map(k=>{const f=S.sl.filter(r=>r[1]==k).map(final);const p=f.length?Math.round(f.filter(x=>x>=S.settings.kkm).length/f.length*100):0;return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Kelas ${esc(k)}</b><span style="font-size:26px;font-weight:800">${fmt(mean(f))}</span></div><p class="pe" style="margin:2px 0">${p}% tuntas</p><span class="note">${f.length} siswa</span></div>`}).join("")}</div>
  <h3>Menu</h3><div class="grid">${Object.entries(MENU).map(([k,v])=>`<button class="menu" style="--k:${v[2]}" onclick="go('${k}')"><span>${v[1]}</span><h3>${v[0]}</h3></button>`).join("")}</div>
  <div class="card"><h3>Dokumentasi terbaru</h3>${recent?`<div class="gal">${recent}</div>`:`<p class="note">Belum ada foto. Unggah lewat menu Dokumentasi.</p>`}</div>
- <p class="note">Demo: masuk dengan guru / guru123 atau admin / admin123. Data tersimpan di browser ini saja.</p>`;
+ <p class="note">Data tersimpan di Google Sheets departemen. Masuk dengan akun dari ketua departemen untuk mengisi data.</p>`;
 }
 
 /* ===== A. Scheme of Work ===== */
@@ -168,7 +178,7 @@ function addSow(){
  const r={mapel:$("#s_m").value,kelas:$("#s_k").value.trim(),sem:+$("#s_s").value,mulai:+$("#s_a").value,akhir:+$("#s_b").value,topik:$("#s_t").value.trim(),outcome:$("#s_o").value,jam:+$("#s_j").value};
  if(!r.kelas||!r.topik)return alert("Kolom Kelas dan Topik wajib diisi.");
  if(r.akhir<r.mulai)return alert("Minggu selesai tidak boleh lebih kecil dari minggu mulai.");
- S.sow.push(r);save();render();
+ busy(api({action:"append",sheet:"SOW",data:{tahun:YR,mapel:r.mapel,kelas:r.kelas,semester:r.sem,mulai:r.mulai,akhir:r.akhir,topik:r.topik,capaian:r.outcome,jam:r.jam}}));
 }
 function dlSow(){download("scheme-of-work.csv","Mapel,Kelas,Semester,Mulai,Akhir,Topik,Capaian,Jam\n"+S.sow.map(r=>[r.mapel,r.kelas,r.sem,r.mulai,r.akhir,r.topik,r.outcome,r.jam].map(v=>`"${v}"`).join(",")).join("\n"))}
 
@@ -199,7 +209,7 @@ function makeLP(){
  const vid=[t+" pembelajaran",t+" SMP penjelasan",t+" contoh soal"].map(q=>`<a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}">🔎 ${esc(q)}</a>`).join("<br>");
  $("#lpout").innerHTML=`<label>Hasil (bisa diedit)</label><textarea id="l_text" rows="16">${esc(text)}</textarea><label>Status</label><select id="l_st"><option>Draft</option><option>Siap Mengajar</option><option>Sudah Dilaksanakan</option></select><p><b>Referensi video</b> (kata kunci pencarian YouTube):<br>${vid}</p><button class="btn big" onclick="saveLP('${esc(k)}','${w}','${esc(t)}')">Simpan</button> <button class="btn g" onclick="makeLP()">Buat Ulang</button>`;
 }
-function saveLP(k,w,t){S.lp=S.lp.filter(x=>!(x.kelas==k&&x.w==w));S.lp.push({kelas:k,w,topik:t,text:$("#l_text").value,status:$("#l_st").value});save();render()}
+function saveLP(k,w,t){const ex=S.lp.find(x=>x.kelas==k&&x.w==w),data={tahun:YR,kelas:k,minggu:w,topik:t,isi:$("#l_text").value,status:$("#l_st").value};busy(ex?api({action:"update",sheet:"LessonPlan",id:ex.id,data}):api({action:"append",sheet:"LessonPlan",data}))}
 function viewLP(i){const p=S.lp[i];$("#lpview").innerHTML=`<div class="card"><pre style="white-space:pre-wrap;font:inherit">${esc(p.text)}</pre><button class="btn g noprint" onclick="print()">Cetak / PDF</button></div>`}
 
 /* ===== C. Practical Test ===== */
@@ -215,7 +225,7 @@ function pt(){
 function addPT(){
  const rub=$("#p_r").value.split("\n").map(l=>l.split(";")).filter(a=>a[0].trim()).map(a=>[a[0].trim(),num(a[1])||0]);
  if(!$("#p_j").value||!rub.length)return alert("Judul dan minimal satu kriteria rubrik wajib diisi.");
- S.pt.push({judul:$("#p_j").value,mapel:$("#p_m").value,kelas:$("#p_k").value,durasi:+$("#p_d").value,alat:$("#p_a").value,tugas:$("#p_t").value,maks:rub.reduce((s,r)=>s+r[1],0),rubrik:rub});save();render();
+ busy(api({action:"append",sheet:"PracticalTest",data:{tahun:YR,judul:$("#p_j").value,mapel:$("#p_m").value,kelas:$("#p_k").value,durasi:+$("#p_d").value,alat:$("#p_a").value,tugas:$("#p_t").value,rubrik_json:JSON.stringify(rub)}}));
 }
 
 /* ===== D. Scorelist ===== */
@@ -254,7 +264,7 @@ function importSL(txt){
  });
  if(err.length){$("#err").innerHTML=err.map(e=>`<div class="msg">${esc(e)}</div>`).join("");return}
  if(!rows.length)return alert("Tidak ada data yang terbaca.");
- if(confirm(`Pratinjau: ${rows.length} siswa terbaca (contoh: ${rows[0][0]}). Simpan dan ganti data sekarang?`)){S.sl=rows;save();render()}
+ if(confirm(`Pratinjau: ${rows.length} siswa terbaca (contoh: ${rows[0][0]}). Simpan dan ganti data sekarang?`))busy(api({action:"replace",sheet:"Scorelist",tahun:YR,rows:rows.map(r=>({nama:r[0],kelas:r[1],tugas:r[2],kuis:r[3],praktik:r[4],ujian:r[5]}))}));
 }
 
 /* ===== E. Dokumentasi ===== */
@@ -269,10 +279,17 @@ function drawGal(){
  $("#gal").innerHTML=g.map(d=>`<figure style="margin:0"><img src="${d.img}" alt="${esc(d.judul)}" onclick="lb(this.src)"><figcaption class="note">${esc(d.judul)} | ${esc(d.kelas)} | ${esc(d.jenis)}</figcaption></figure>`).join("")||"<p class='note'>Belum ada dokumentasi.</p>";
 }
 function lb(s){$("#lb img").src=s;$("#lb").style.display="grid"}
-function addDoc(){
+async function addDoc(){
  const fs=[...$("#d_f").files];if(!fs.length||!$("#d_j").value)return alert("Isi judul dan pilih minimal satu foto.");
- fs.forEach(f=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=Math.min(1,900/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-  S.doc.push({judul:$("#d_j").value,tgl:$("#d_t").value,kelas:$("#d_k").value,jenis:$("#d_y").value,img:c.toDataURL("image/jpeg",.7)});save();render()};im.src=URL.createObjectURL(f)});
+ $("#app").insertAdjacentHTML("afterbegin",'<div class="msg" style="background:#fef3c7;color:#92400e">Mengunggah foto, mohon tunggu...</div>');
+ for(const f of fs){
+  const b64=await new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=Math.min(1,1000/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.75).split(",")[1])};im.src=URL.createObjectURL(f)});
+  const u=await api({action:"upload",base64:b64,mime:"image/jpeg",filename:f.name.replace(/\.\w+$/,"")+".jpg"});
+  if(!u.ok)return alert(u.error);
+  const a=await api({action:"append",sheet:"Dokumentasi",data:{tahun:YR,judul:$("#d_j").value,tanggal:$("#d_t").value,kelas:$("#d_k").value,jenis:$("#d_y").value,file_id:u.file_id}});
+  if(!a.ok)return alert(a.error);
+ }
+ await load();render();
 }
 
 /* ===== F. Result Analysis ===== */
@@ -310,9 +327,10 @@ function impHist(){
  const a=$("#h_t").value.split(/\s+/).map(num).filter(x=>x!=null);
  if(!a.length)return alert("Tempel minimal satu angka nilai.");
  if(a.some(x=>x<0||x>100))return alert("Semua nilai harus berupa angka 0-100.");
- S.hist[$("#h_y").value]=a;save();render();
+ busy(api({action:"replace",sheet:"Historis",tahun:$("#h_y").value,rows:a.map(v=>({kelas:"",nilai_akhir:v}))}));
 }
-render();
+$("#app").innerHTML='<p class="note" style="padding:30px">Memuat data...</p>';
+load().then(()=>{render();if(loadErr)$("#app").insertAdjacentHTML("afterbegin",`<div class="msg">Gagal memuat data: ${esc(loadErr)}</div>`)});
 </script>
 </body>
 </html>
